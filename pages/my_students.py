@@ -18,6 +18,8 @@ trainer_names = [row["name"] for row in trainer_res.data]
 # assigned_trainer_name=trainer_name.data[0]["name"]
 
 
+
+
 tab1,tab2,tab3=st.columns(3)
 
 with tab1:
@@ -91,7 +93,7 @@ with tab2:
                     st.image(student_data["resume"], caption="Current Resume", width=200)
                 else:
                    st.info("No previous resume found")
-                u_s_resume = st.file_uploader("Upload updated resume",type=["jpg", "jpeg", "png"])
+                u_s_resume = st.file_uploader("Upload updated resume",type=["pdf"])
                 btn=st.button("Update New Data")
                 if btn:
                     if u_s_resume is not None:
@@ -126,7 +128,7 @@ with tab3:
 
         def Delete_Student():
             student_names = sup_obj.table("my_students").select("student_name").eq("trainer_name",st.session_state['name'] ).execute()
-                    
+            student_ids = sup_obj.table("my_students").select("id").execute()
             student_names = [row["student_name"] for row in student_names.data]
             st.subheader("Student_Delete_Form")
             

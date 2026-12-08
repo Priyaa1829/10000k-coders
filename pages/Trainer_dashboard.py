@@ -33,4 +33,6 @@ else: # login + role ==Trainer aite
             st.switch_page("pages/Notes.py")
 
     with cl4:
-        st.button("Tasks")   
+        btn=st.button("Tasks")   
+        if btn:
+            st.switch_page("pages/task.py")

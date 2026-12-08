@@ -15,6 +15,108 @@ SUPABASE_PUBLISHABLE_KEY="sb_publishable_R-a-QQwgCMN60AVXjdxdJw_DAbqm-Ag"
 sup_obj = create_client(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY)
 
 
+
+@fastapi_obj.delete("/delete_Task/{Select_task_Delete}/{trainer_id}")
+def delete_task__(Select_task_Delete : str,trainer_id:str):
+    res=sup_obj.table("task").select("*").eq("task_title",Select_task_Delete).eq("trainer_id",trainer_id).execute()
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Notes not found")
+    
+    selected_task = res.data[0]
+    
+    pdf_url = selected_task["task_link"]
+    
+    pdf_path = unquote(urlparse(pdf_url).path.split("/public/profiles/")[-1])
+
+    
+    try:
+        sup_obj.storage.from_("profiles").remove([pdf_path])
+
+        sup_obj.table("task").delete().eq("task_id", selected_task["task_id"]).eq("trainer_id", trainer_id).execute()
+    
+        return {
+                "message": "Task and Pdf deleted successfully"
+            }
+    
+    except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+    
+
+@fastapi_obj.get("/get_trainer_Task/{trainer_id}")
+def get_trainer_task(trainer_id: str):
+
+    res = sup_obj.table("task").select("*").eq("trainer_id", trainer_id).execute()
+    return res.data
+
+@fastapi_obj.put("/update_task/{task_id}")
+def update_task(task_id: str,trainer_id: str,file: UploadFile = File(...)):
+    res = sup_obj.table("task").select("*").eq("task_id", task_id).eq("trainer_id", trainer_id).execute()
+
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Notes not found")
+
+    selected_note = res.data[0]
+
+    pdf_url = selected_note["task_link"]
+
+    old_pdf_path = unquote(urlparse(pdf_url).path.split("/public/profiles/")[-1])
+    pdf_path = "task/" + str(uuid.uuid4()) + "_" + file.filename
+
+    pdf_bytes = file.file.read()
+
+    if not pdf_bytes.startswith(b"%PDF"):
+        raise HTTPException(status_code=400, detail="Invalid PDF file")
+
+    try:
+        sup_obj.storage.from_("profiles").upload(pdf_path,pdf_bytes,file_options={"content-type": "application/pdf","upsert":"true"})
+        new_url = sup_obj.storage.from_("profiles").get_public_url(pdf_path)
+        sup_obj.table("task").update({"task_link": new_url,"task_size": len(pdf_bytes),"task_type": "application/pdf"}).eq("task_id", task_id).eq("trainer_id", trainer_id).execute()
+        sup_obj.storage.from_("profiles").remove([old_pdf_path])
+        return {
+            "message": "Task updated successfully"
+        }
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@fastapi_obj.get("/get_previous_task/{task_id}")
+def get_previous_task(task_id:str,trainer_id:str):
+    res=sup_obj.table("task").select("*").eq("task_id",task_id).eq("trainer_id",trainer_id).execute()
+
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Notes not found")
+    selected_note = res.data[0]
+    pdf_url = selected_note["task_link"]
+    pdf_path = unquote(urlparse(pdf_url).path.split("/public/profiles/")[-1])
+
+    try:
+        pdf_bytes = sup_obj.storage.from_("profiles").download(pdf_path)
+
+        return Response(content=pdf_bytes,media_type="application/pdf",headers={"Content-Disposition": "inline"})
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+
+
+
+
+
+
+
+
+
+@fastapi_obj.post("/Add_Task")
+def Add_Task(data:dict):
+    res=sup_obj.table("task").insert(data).execute()
+
+    return{
+        "msg":"Added Successfully"
+    }
+
+
 @fastapi_obj.get("/get_trainer_notes/{trainer_id}")
 def get_trainer_notes(trainer_id: str):
 
@@ -32,7 +134,8 @@ def update_notes(notes_id: str,trainer_id: str,file: UploadFile = File(...)):
 
     pdf_url = selected_note["notes_link"]
 
-    pdf_path = unquote(urlparse(pdf_url).path.split("/public/profiles/")[-1])
+    old_pdf_path = unquote(urlparse(pdf_url).path.split("/public/profiles/")[-1])
+    pdf_path = "task/" + str(uuid.uuid4()) + "_" + file.filename
 
     pdf_bytes = file.file.read()
 
@@ -41,8 +144,8 @@ def update_notes(notes_id: str,trainer_id: str,file: UploadFile = File(...)):
 
     try:
         sup_obj.storage.from_("profiles").update(pdf_path,pdf_bytes,file_options={"content-type": "application/pdf"})
-
-        sup_obj.table("notes").update({"notes_size": len(pdf_bytes),"notes_type": "application/pdf"}).eq("notes_id", notes_id).eq("trainer_id", trainer_id).execute()
+        new_url = sup_obj.storage.from_("profiles").get_public_url(pdf_path)
+        sup_obj.table("notes").update({"notes_link":new_url,"notes_size": len(pdf_bytes),"notes_type": "application/pdf"}).eq("notes_id", notes_id).eq("trainer_id", trainer_id).execute()
 
         return {
             "message": "Notes updated successfully"
@@ -74,6 +177,28 @@ def get_previous_notes(notes_id:str,trainer_id:str):
 @fastapi_obj.delete("/delete_Notes/{Select_Notes_Delete}/{trainer_id}")
 def delete_student__(Select_Notes_Delete : str,trainer_id:str):
     res=sup_obj.table("notes").delete().eq("notes_title",Select_Notes_Delete).eq("trainer_id",trainer_id).execute()
+    if not res.data:
+            raise HTTPException(status_code=404, detail="Notes not found")
+        
+    selected_notes = res.data[0]
+        
+    pdf_url = selected_notes["notes_link"]
+        
+    pdf_path = unquote(urlparse(pdf_url).path.split("/public/profiles/")[-1])
+    
+        
+    try:
+            sup_obj.storage.from_("profiles").remove([pdf_path])
+    
+            sup_obj.table("notes").delete().eq("notes_id", selected_task["notes_id"]).eq("trainer_id", trainer_id).execute()
+        
+            return {
+                    "message": "Task and Pdf deleted successfully"
+                }
+        
+    except Exception as e:
+                raise HTTPException(status_code=500, detail=str(e))
+        
     
 
 @fastapi_obj.post("/Add_Notes")
@@ -85,7 +210,6 @@ def Add_Notes(incoming_notes_data:dict):
     }
 
 
-
 @fastapi_obj.put("/update_student_data/{id}/{logged_trainer_name}")
 def update_profile(id:str,logged_trainer_name:str,data:dict):
     res=sup_obj.table("my_students").update(data).eq("id", id).eq("trainer_name", logged_trainer_name).execute()
@@ -95,13 +219,13 @@ def update_profile(id:str,logged_trainer_name:str,data:dict):
         "msg":"student updated successfully....."
     }
 
-@fastapi_obj.delete("/delete_student_name/{Delete_student_name}")
-def delete_student__(Delete_student_name : str):
-    res=sup_obj.table("my_students").delete().eq("student_name",Delete_student_name).execute()
-    if res.data:
-        return {"msg": "Student deleted successfully"}
-
-    return {"msg": "Student not found"}
+@fastapi_obj.delete("/delete_student_name/{Delete_students}")
+def delete_student__(Delete_students : str):
+    res=sup_obj.table("my_students").delete().eq("student_name",Delete_students).execute()
+    return{
+        "message":"deleted Successfully"
+    }
+    
 
 @fastapi_obj.post("/Add_Students")
 def my_students(incoming_data_from_My_students : dict):
