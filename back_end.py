@@ -1,8 +1,10 @@
 
 import streamlit as st
-
+from fastapi import HTTPException
+from fastapi.responses import Response
 from fastapi import FastAPI, UploadFile, File, Form
 from supabase import create_client
+from urllib.parse import urlparse, unquote
 import uuid
 
 fastapi_obj = FastAPI()
@@ -11,6 +13,76 @@ SUPABASE_URL="https://bgifygubjcfiqzxosrxp.supabase.co"
 SUPABASE_PUBLISHABLE_KEY="sb_publishable_R-a-QQwgCMN60AVXjdxdJw_DAbqm-Ag"
 
 sup_obj = create_client(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY)
+
+
+@fastapi_obj.get("/get_trainer_notes/{trainer_id}")
+def get_trainer_notes(trainer_id: str):
+
+    res = sup_obj.table("notes").select("*").eq("trainer_id", trainer_id).execute()
+    return res.data
+
+@fastapi_obj.put("/update_notes/{notes_id}")
+def update_notes(notes_id: str,trainer_id: str,file: UploadFile = File(...)):
+    res = sup_obj.table("notes").select("*").eq("notes_id", notes_id).eq("trainer_id", trainer_id).execute()
+
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Notes not found")
+
+    selected_note = res.data[0]
+
+    pdf_url = selected_note["notes_link"]
+
+    pdf_path = unquote(urlparse(pdf_url).path.split("/public/profiles/")[-1])
+
+    pdf_bytes = file.file.read()
+
+    if not pdf_bytes.startswith(b"%PDF"):
+        raise HTTPException(status_code=400, detail="Invalid PDF file")
+
+    try:
+        sup_obj.storage.from_("profiles").update(pdf_path,pdf_bytes,file_options={"content-type": "application/pdf"})
+
+        sup_obj.table("notes").update({"notes_size": len(pdf_bytes),"notes_type": "application/pdf"}).eq("notes_id", notes_id).eq("trainer_id", trainer_id).execute()
+
+        return {
+            "message": "Notes updated successfully"
+        }
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@fastapi_obj.get("/get_previous_notes/{notes_id}")
+def get_previous_notes(notes_id:str,trainer_id:str):
+    res=sup_obj.table("notes").select("*").eq("notes_id",notes_id).eq("trainer_id",trainer_id).execute()
+
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Notes not found")
+    selected_note = res.data[0]
+    pdf_url = selected_note["notes_link"]
+    pdf_path = unquote(urlparse(pdf_url).path.split("/public/profiles/")[-1])
+
+    try:
+        pdf_bytes = sup_obj.storage.from_("profiles").download(pdf_path)
+
+        return Response(content=pdf_bytes,media_type="application/pdf",headers={"Content-Disposition": "inline"})
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@fastapi_obj.delete("/delete_Notes/{Select_Notes_Delete}/{trainer_id}")
+def delete_student__(Select_Notes_Delete : str,trainer_id:str):
+    res=sup_obj.table("notes").delete().eq("notes_title",Select_Notes_Delete).eq("trainer_id",trainer_id).execute()
+    
+
+@fastapi_obj.post("/Add_Notes")
+def Add_Notes(incoming_notes_data:dict):
+    res=sup_obj.table("notes").insert(incoming_notes_data).execute()
+    
+    return{
+        "Message":"Added Successfully"
+    }
 
 
 

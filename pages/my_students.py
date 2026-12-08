@@ -32,6 +32,7 @@ with tab1:
            s_name=st.text_input("Enter Student Name: ",placeholder= "Name of the Student")
            s_course=st.selectbox("Select the course",['Gen AI','Python Full Stack','Java Full Stack','Agentic AI','System Design','MERN','Data Science'])
            s_trainer_name=st.selectbox(" Assigned Trainer_name",trainer_names)
+           s_email=st.text_input("Enter Student Email: ",placeholder="Student email")
            s_resume=st.file_uploader("upload your resume")
            btn=st.button("Add Student")
 
@@ -39,11 +40,15 @@ with tab1:
             file_name="Student_Resumes/"+s_resume.name
             sup_obj.storage.from_("profiles").upload(file_name,s_resume.getvalue())
             s_resume=sup_obj.storage.from_("profiles").get_public_url(file_name)
+            trainer_Res_DB=sub_obj.table("users").select("id").eq("name",s_trainer_name).execute()
+            trainer_id = trainer_Res_DB.data[0]["id"]
             payload={
                 "student_name" : s_name,
                 "course" : s_course,
                 "trainer_name" : s_trainer_name,
-                "resume":s_resume
+                "Student_email":s_email,
+                "resume":s_resume,
+                "trainer_id":trainer_id
             }
             
             res=requests.post("http://127.0.0.1:8000/Add_Students",json=payload)
@@ -80,6 +85,7 @@ with tab2:
                 student_data = st.session_state["student_data"]
                 u_s_name=st.text_input("update name of the Student ",placeholder="Enter name:",value=student_data.get("student_name"))
                 u_s_course=st.text_input("Course to update ",placeholder="Course to update:",value=student_data.get("course"))
+
                 u_s_trainer_name=st.selectbox("Select A trainer name",trainer_names)
                 if student_data.get("resume"):
                     st.image(student_data["resume"], caption="Current Resume", width=200)
@@ -100,6 +106,8 @@ with tab2:
                     }
                     student_id = student_data["id"]
                     logged_trainer_name=student_data["trainer_name"]
+                    # trainer_id=sub_obj.table("users").select("id").eq("name",logged_trainer_name).execute
+                    # trainer_id = trainer_res.data[0]["id"]
                     res=requests.put(f"http://127.0.0.1:8000/update_student_data/{student_id}/{logged_trainer_name}", json=payload)
                     if res.status_code == 200:
                       st.success("Profile Updated Successfully")
